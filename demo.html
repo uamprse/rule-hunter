@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rule Hunter · Mystery Grid</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#122a45;--mint:#66e2bf;--teal:#076c5f;--red:#fa8b75;--muted:#526980}
+body{margin:0;background:#eff4f8;color:var(--ink);font:16px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+select{font:inherit;color:white;border:1px solid #58738e;border-radius:10px;padding:8px 10px;background:var(--ink)}
+[hidden]{display:none!important}
+main,.bar{width:min(1360px,94%);margin:auto}
+header{background:var(--ink);color:white}
+.bar,nav,.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.bar{min-height:68px;padding:10px 0}
+.brand{font-size:23px;font-weight:760;letter-spacing:-.7px;margin-right:auto}
+.brand span,#mode{color:var(--mint)}
+#mode{font-size:15px}
+button{cursor:pointer;padding:10px 16px;border:0;border-radius:10px;font:inherit;font-weight:600;background:white;color:var(--ink)}
+button:hover{box-shadow:0 0 0 2px #87b6c1}
+button:disabled{opacity:.42;cursor:default}
+#live{background:var(--mint)}
+#next{background:var(--ink);color:white}
+nav{margin:20px auto}
+#step{font-size:20px;font-weight:700;min-width:132px}
+input{flex:1;min-width:100px;accent-color:var(--teal);cursor:pointer}
+.layout{display:grid;grid-template-columns:1.55fr 1fr;gap:20px;align-items:start}
+article{background:white;border-radius:20px;padding:clamp(16px,2vw,30px);box-shadow:0 3px 15px #1a32540a}
+h1,h2,p{margin:0}
+h1{font-size:clamp(22px,2vw,30px);letter-spacing:-.6px}
+h2{font-size:20px;letter-spacing:-.3px}
+.row{justify-content:space-between}
+small,.muted{color:var(--muted);font-size:15px}
+.scene{display:grid;grid-template-columns:min(41%,32vh) 1fr;align-items:center;gap:6%;margin:16px 0}
+#forecast{font-size:clamp(16px,1.3vw,20px);white-space:pre-line}
+.weights{margin:12px 0 0;display:flex;gap:6px;flex-wrap:wrap;font-size:15px}
+.weights span{display:inline-block;background:#ecf2f7;padding:7px 10px;border-radius:7px}
+.weights .lead{background:#d0f7ec;color:var(--teal);font-weight:600}
+#gains{font-size:15px}
+.board{display:grid;grid-template-columns:repeat(7,1fr);aspect-ratio:1;gap:4px;padding:10px;border-radius:16px;background:var(--ink)}
+.board b{display:grid;place-items:center;background:#213e5c;border-radius:6px;color:#52708e;font-size:clamp(14px,1.5vw,23px)}
+.board .object{background:#e5f1fb;color:var(--ink)}
+.board .agent{background:var(--mint);color:var(--ink)}
+.board .target{background:var(--red);color:#132740}
+.events{display:grid;gap:14px;min-width:0}
+.events strong{display:block;font-size:clamp(17px,1.5vw,23px);overflow-wrap:anywhere}
+.outcome{background:#e1f9f0;padding:10px 14px;border-radius:12px;color:var(--teal)}
+#reason{margin:5px 0 12px;font-size:18px}
+#gains{font-variant-numeric:tabular-nums;color:var(--teal);font-weight:600}
+details{border-top:1px solid #e0e8ee;margin-top:18px;padding-top:14px}
+summary{cursor:pointer;font-weight:600}
+code{display:block;white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px;padding:10px 0;border-bottom:1px solid #e6ecf2}
+#heat{display:grid;grid-template-columns:28px 30px repeat(9,1fr);gap:3px;grid-auto-rows:clamp(15px,2.1vh,23px);margin:13px 0 16px}
+#heat span{font-size:13px;display:grid;place-items:center;border-radius:4px;font-weight:600}
+#heat .group{grid-row:span 4;background:#eef4f7;font-size:16px}
+#heat .selected{background:var(--ink);color:white}
+#heat .seen:after{content:"";width:6px;height:6px;border-radius:50%;background:var(--ink)}
+.key{display:inline-block;width:12px;height:12px;border-radius:3px;margin:0 4px 0 8px}
+.legend{font-size:14px;color:var(--muted);line-height:1.8}
+.metrics{display:grid;gap:16px;margin:20px 0}
+.metrics div{background:#f1f6f9;padding:14px;border-radius:14px}
+.metrics strong{display:block;font-size:30px}
+footer{padding:14px 0;color:var(--muted);font-size:14px}
+@media(min-width:941px) and (max-height:840px){
+  .bar{min-height:54px;padding:6px 0}nav{margin:12px auto}article{padding:18px 22px}
+  .scene{margin:12px 0}.events{gap:8px}#reason{margin:2px 0 6px}
+  #heat{margin:8px 0 10px}code{padding:7px 0}details{margin-top:12px;padding-top:10px}
+  footer{padding:9px 0}h1{font-size:24px}
+}
+@media(max-width:940px){.layout{grid-template-columns:1fr}#seek{flex-basis:100%;order:1}nav{gap:7px}button{padding:9px 11px}}
+@media(max-width:550px){.scene{grid-template-columns:1fr;gap:15px}.board{max-width:290px;width:100%;margin:auto}#step{width:100%}.bar{justify-content:space-between}}
+</style>
+<header><div class="bar"><div class="brand"><span>▦</span> Rule Hunter</div><span id="mode" role="status">Загрузка…</span>
+<select id="seed" aria-label="Выбрать мир" hidden>
+  <option value="42">42 · Пример</option>
+  <option value="101">101 · Общий ключ</option><option value="102">102 · Общий ключ</option>
+  <option value="103">103 · Исключение</option><option value="104">104 · Исключение</option>
+  <option value="105">105 · Независимые</option><option value="106">106 · Независимые</option>
+</select><button id="live" hidden>Живой расчёт</button></div></header>
+<main>
+<nav hidden>
+  <span id="step"></span><input id="seek" type="range" min="0" aria-label="Шаг исследования">
+  <button id="restart">Сначала</button><button id="back">← Назад</button><button id="auto">Авто</button><button id="next">Далее →</button>
+</nav>
+<section class="layout" id="lab" hidden>
+  <article>
+    <div class="row"><h1 id="action"></h1><span id="budget" class="muted"></span></div>
+    <div class="scene">
+      <div class="board" id="map"></div>
+      <div class="events">
+        <div><small>До действия</small><strong id="before"></strong></div>
+        <div><small>Прогноз</small><strong id="forecast"></strong></div>
+        <div class="outcome"><small>Наблюдение</small><strong id="after"></strong></div>
+      </div>
+    </div>
+    <small>Почему этот ход</small><p id="reason"></p><div id="gains"></div>
+    <div id="weights" class="weights" aria-label="Веса версий"></div>
+    <details id="programs"><summary id="count"></summary><div id="expressions"></div></details>
+  </article>
+  <article>
+    <h2>Неопределённость прогнозов</h2>
+    <div id="heat" aria-label="Энтропия по 20 состояниям и 9 объектам"></div>
+    <div class="legend"><i class="key" style="background:#83e5c7"></i>Согласие<i class="key" style="background:#fc8976"></i>Спор<i class="key" style="background:#dce4ec"></i>Нет гипотез<br>● Проверено в игре · ∅ Пустой инвентарь</div>
+  </article>
+</section>
+<section class="layout" id="final" hidden>
+  <article>
+    <h1>Передача правил игроку</h1>
+    <div class="scene"><div class="board" id="test"></div><div class="events">
+      <div><small>Старт тестового уровня</small><strong id="start"></strong></div>
+      <div><small>План игрока</small><strong id="plan"></strong></div>
+      <div class="outcome" id="badge"><small>Результат</small><strong id="result"></strong></div>
+    </div></div>
+    <h2>Инструкция для четырёх объектов</h2><div id="rules"></div>
+  </article>
+  <article><h2>Проверка по эталону</h2><div class="metrics">
+    <div>Исследуемые объекты · 80 переходов<strong id="core"></strong></div>
+    <div>Весь мир · 180 переходов<strong id="total"></strong></div>
+    <div>Полностью открытые правила<strong id="exact"></strong></div>
+  </div><p class="muted">Игрок получил инструкцию без журнала опытов. Одна попытка, максимум три действия.</p></article>
+</section>
+<footer id="info"></footer>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const put = (id, value) => $(id).textContent = value;
+const letters = 'ABCDEFGHI';
+let data, index = 0, timer;
+function cell(parent, tag, text, cls='') {
+  const el = document.createElement(tag);
+  el.className = cls; el.textContent = text; parent.append(el); return el;
+}
+function board(id, names, active) {
+  const pos = id==='map' ? [1,3,5,14,20,28,34,43,47] : [3,21,27,45];
+  $(id).replaceChildren();
+  for(let i=0;i<49;i++) {
+    const obj = names[pos.indexOf(i)];
+    cell($(id),'b',obj || (i===24?'@':'·'), obj ? (obj===active?'target':'object') : i===24?'agent':'');
+  }
+}
+function heatmap(f) {
+  const grid=$('heat'); grid.replaceChildren();
+  for(const s of ['HP','',...letters]) cell(grid,'span',s,s===f.obj?'selected':'');
+  f.heat.forEach((row,i)=>{
+    const hp=1+Math.floor(i/4), items=['∅','Y','X','XY'][i%4];
+    if(i%4===0) cell(grid,'span',hp,'group');
+    cell(grid,'span',items);
+    row.forEach((v,j)=>{
+      const el=cell(grid,'span','',f.observed[i][j]?'seen':'');
+      const t=Math.min(1,v/1.5);
+      el.style.background=v==null?'#dce4ec':`rgb(${131+121*t},${229-92*t},${199-81*t})`;
+      el.title=`${letters[j]} · HP ${hp} · ${items} · ${v==null?'Нет гипотез':v.toFixed(3)+' бит'}`;
+    });
+  });
+}
+function finish() {
+  const {score,player:p}=data;
+  board('test',p.objects); put('start',p.start); put('plan',p.plan.join(' → ')||'—'); put('result',p.result);
+  $('badge').style.background=p.result==='WIN'?'#e1f9f0':'#ffdfd7';
+  $('rules').replaceChildren();
+  for(const o of p.objects) cell($('rules'),'code',o+'   '+(p.rules[o]||'Неизвестно'));
+  for(const key of ['core','total']) put(key,score[key].toLocaleString('ru',{style:'percent',maximumFractionDigits:1}));
+  put('exact',score.exact+' / 9');
+}
+function pause(){clearInterval(timer); timer=null; put('auto','Авто')}
+function show(n) {
+  const size=data.frames.length;
+  index=Math.max(0,Math.min(n,size));
+  const f=data.frames[index];
+  $('seek').value=index; $('back').disabled=!index; $('next').disabled=$('auto').disabled=!f;
+  $('final').hidden=!!f; $('lab').hidden=!f;
+  put('next',index===size-1?'К игроку →':'Далее →');
+  if(!f){pause(); put('step','Итоги'); finish(); return}
+  put('step',`Шаг ${f.step} / 50`); put('budget',`Осталось действий · ${50-f.step}`);
+  put('action',!f.action?'После разведки':f.action==='RESET'?'Сброс состояния':'Объект '+f.action);
+  board('map',letters,f.obj); heatmap(f);
+  put('before',f.before||f.state); put('forecast',(f.forecast||'—').replaceAll(' / ','\n')); put('after',f.after||f.state);
+  put('reason',f.reason||'Разведка завершена. Какая из гипотез лучше объяснит поведение других объектов?');
+  put('gains',f.local==null||f.global==null?'':`По объекту · ${f.local.toFixed(3)} бит   /   По миру · ${f.global.toFixed(3)} бит`+(f.different?'   ·   Shared + Local выбрал бы другой опыт':''));
+  $('weights').replaceChildren();
+  (f.weights||[]).forEach((w,i)=>{
+    const label=i?(data.seed===42?'Знак по '+(i===1?'X':'Y'):'Шаблон '+i):'Независимые';
+    const tag=cell($('weights'),'span',label+' · '+(100*w).toFixed(1)+'%',w===Math.max(...f.weights)?'lead':'');
+    tag.title=i?data.templates[i-1]:'Объекты не связаны';
+  });
+  $('programs').hidden=!f.hypotheses.length; put('count',`Гипотезы для ${f.obj} · ${f.hypotheses.length}`);
+  $('expressions').replaceChildren(); for(const h of f.hypotheses) cell($('expressions'),'code',h);
+}
+async function load(live=false) {
+  pause(); $('live').disabled=true; put('mode',live?'Планировщик пересчитывает опыты…':'Загрузка записи…');
+  try {
+    data=!live && window.RECORD || await fetch(live?'/live/'+$('seed').value:'/data',{method:live?'POST':'GET'}).then(r=>{if(!r.ok) throw Error(r.status);return r.json()});
+    $('seek').max=data.frames.length; document.querySelector('nav').hidden=false; show(0);
+    put('mode',live?'Живой расчёт · №'+data.seed+' · ответы LLM из кеша':'Запись');
+    put('info',`Mystery Grid · ${data.strategy.toUpperCase()} · Мир №${data.seed} · Старт после 29 действий разведки`);
+  } catch(e) {put('mode','Не удалось получить данные · '+e.message)}
+  $('live').disabled=false;
+}
+$('seed').hidden=$('live').hidden=!!window.RECORD; $('live').onclick=()=>load(true);
+$('auto').onclick=()=>{if(timer) return pause();put('auto','Пауза');timer=setInterval(()=>show(index+1),2400)};
+for(const id of ['next','back','restart','seek']) {
+  $(id)[id==='seek'?'oninput':'onclick']=()=>{pause();show(id==='seek'?+$('seek').value:id==='restart'?0:index+(id==='next'?1:-1))};
+}
+load();
+</script>
+</html>

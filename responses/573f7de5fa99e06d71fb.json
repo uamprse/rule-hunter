@@ -1,0 +1,21 @@
+{
+  "model": "gpt-6.3-astra",
+  "prompt": "Use only this message. No tools, no files, no web, no commentary. Output a single valid JSON object without markdown.\nA deterministic game. Each object maps (hp,x,y) to a new (hp,x,y) or terminal 'WIN' or 'LOSE'. hp is an integer 1..5, x and y are booleans. States are fully observable. An expression must be valid on ALL 20 states. Use a single Python expression with hp,x,y, tuples of 3, integers, True, False, 'WIN', 'LOSE', if/else, + - * %, == != < > <= >=, not and or, min(a,b), max(a,b). No custom names, assignments, attributes, chained comparisons or helper functions. A value of hp outside 1..5 is invalid. No automatic corrections. Preserve all unchanged fields. Prefer simplest explanations; no memorizing individual examples.\nOnly zero or one program per object survived. Propose up to three OTHER plausible programs for EACH object that satisfy all before/after pairs. Seek alternative conditional mechanisms and allow differences at the boundary, including terminal outcomes. In particular consider whether changing one input might reverse an effect. A single surviving program is not proof. Return {\"objects\":{\"letter\":[\"expr\", ...]}}.\nObservations: {\"D\":[[[3,false,false],[2,false,false]],[[1,false,false],\"LOSE\"],[[2,true,false],[1,true,false]],[[3,true,true],[4,true,true]],[[2,true,true],[3,true,true]]]}\nSurvivors: {'D': []}",
+  "answer": {
+    "objects": {
+      "D": [
+        "(min(5,hp+1),x,y) if y else 'LOSE' if hp==1 else (hp-1,x,y)",
+        "(min(5,hp+1),x,y) if x and y else 'LOSE' if hp==1 else (hp-1,x,y)",
+        "('WIN' if hp==5 else (hp+1,x,y)) if y else 'LOSE' if hp==1 else (hp-1,x,y)"
+      ]
+    }
+  },
+  "usage": {
+    "input_tokens": 10354,
+    "cached_input_tokens": 8320,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 143,
+    "reasoning_output_tokens": 33
+  },
+  "seconds": 5.639
+}
