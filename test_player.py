@@ -44,7 +44,7 @@ class PlayerTests(unittest.TestCase):
     def test_oracle_matches_engine(self):
         for key in "XY":
             world = dict(WORLD, C=Rule("hp", 1, key), D=Rule("exit", 5))
-            report = play(world, "oracle", lambda _: {"plan": ["D"]})
+            report = play(world, "oracle", Mock(return_value={"plan": ["D"]}))
             self.assertEqual(report["start"], "HP 4 · ∅")
             self.assertEqual(set(report["rules"]), set("ABCD"))
             for name, expr in report["rules"].items():
@@ -63,11 +63,11 @@ class PlayerTests(unittest.TestCase):
             {"plan": list("BCDD")},
         ):
             with self.subTest(response=response):
-                result = play(WORLD, {}, lambda _, response=response: response)
+                result = play(WORLD, {}, Mock(return_value=response))
                 self.assertEqual(result["result"], "INVALID")
 
     def test_lose(self):
-        report = play(WORLD, {}, lambda _: {"plan": list("CCC")})
+        report = play(WORLD, {}, Mock(return_value={"plan": list("CCC")}))
         self.assertEqual(report["result"], "LOSE")
 
 

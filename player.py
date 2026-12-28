@@ -42,7 +42,7 @@ The manual gives Python expressions for the next (hp, x, y) or terminal 'WIN'/'L
 The manual can be imperfect. When there are alternative expressions per object (separated by OR), they are ordered from most to least supported. Aim for a plan that works across plausible combinations. If no plan seems guaranteed, still try your best.
 Manual: {json.dumps(manual)}
 Return only a JSON object with a "plan" field containing an array of 1 to 3 object names."""
-    response = ask(prompt)
+    response = ask(prompt, kind="plan")
     plan = response.get("plan") if isinstance(response, dict) else None
     if not isinstance(plan, list) or not all(isinstance(obj, str) for obj in plan):
         plan = []

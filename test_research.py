@@ -68,8 +68,8 @@ class ReplayTests(unittest.TestCase):
 
                 # Для сравнения на шаге 29 нужны только записи исходного синтеза.
                 # Последующие ответы для обеих веток оставляем пустыми.
-                def ask(prompt, game=game, cache=cache):
-                    return cache(prompt) if len(game.history) == 29 else {"objects": {}}
+                def ask(prompt, game=game, cache=cache, **kwargs):
+                    return cache(prompt, **kwargs) if len(game.history) == 29 else {"objects": {}}
 
                 result = research(game, strategy, ask, seed=42)
                 programs = result["snapshots"][29]

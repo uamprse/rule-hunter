@@ -40,8 +40,9 @@ def score(world, programs, history):
     return {"core": sum(core) / 80, "total": sum(hits) / 180, "exact": hits.count(20)}
 
 
-def run(seed, family, strategy, online=False, show=False):
-    ask = Model(online)
+def run(seed, family, strategy, online=False, show=False, *, ask=None):
+    if ask is None:
+        ask = Model(online)
     world = generate_world(seed, family)
     game = Game(world)
     result = research(game, strategy, ask, seed, show)

@@ -79,7 +79,7 @@ def shared_proposals(history, local, ask):
         + "\nCandidates: "
         + json.dumps(local)
     )
-    return ask(prompt).get("templates", [])[:2]
+    return ask(prompt, kind="templates").get("templates", [])[:2]
 
 
 def prepare(game, ask, shared):
