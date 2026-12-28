@@ -38,9 +38,9 @@ h2{font-size:20px;letter-spacing:-.3px}
 small,.muted{color:var(--muted);font-size:15px}
 .scene{display:grid;grid-template-columns:min(41%,32vh) 1fr;align-items:center;gap:6%;margin:16px 0}
 #forecast{font-size:clamp(16px,1.3vw,20px);white-space:pre-line}
-.weights{margin:12px 0 0;display:flex;gap:6px;flex-wrap:wrap;font-size:15px}
-.weights span{display:inline-block;background:#ecf2f7;padding:7px 10px;border-radius:7px}
-.weights .lead{background:#d0f7ec;color:var(--teal);font-weight:600}
+.versions{margin:12px 0 0;display:flex;gap:6px;flex-wrap:wrap;font-size:15px}
+.versions span{display:inline-block;background:#ecf2f7;padding:7px 10px;border-radius:7px}
+.versions .lead{background:#d0f7ec;color:var(--teal);font-weight:600}
 #gains{font-size:15px}
 .board{display:grid;grid-template-columns:repeat(7,1fr);aspect-ratio:1;gap:4px;padding:10px;border-radius:16px;background:var(--ink)}
 .board b{display:grid;place-items:center;background:#213e5c;border-radius:6px;color:#52708e;font-size:clamp(14px,1.5vw,23px)}
@@ -108,7 +108,7 @@ footer{padding:14px 0;color:var(--muted);font-size:14px}
       </div>
     </div>
     <small>Почему этот ход</small><p id="reason"></p><div id="gains"></div>
-    <div id="weights" class="weights" aria-label="Веса версий"></div>
+    <div id="versions" class="versions" aria-label="Проверка версий мира"></div>
     <details id="programs"><summary id="count"></summary><div id="expressions"></div></details>
   </article>
   <article>
@@ -189,14 +189,15 @@ function show(n) {
   put('action',!f.action?'После разведки':f.action==='RESET'?'Сброс состояния':'Объект '+f.action);
   board('map',letters,f.obj); heatmap(f);
   put('before',f.before||f.state); put('forecast',(f.forecast||'—').replaceAll(' / ','\n')); put('after',f.after||f.state);
-  put('reason',f.reason||'Разведка завершена. Какая из гипотез лучше объяснит поведение других объектов?');
-  put('gains',f.local==null||f.global==null?'':`По объекту · ${f.local.toFixed(3)} бит   /   По миру · ${f.global.toFixed(3)} бит`+(f.different?'   ·   Shared + Local выбрал бы другой опыт':''));
-  $('weights').replaceChildren();
-  (f.weights||[]).forEach((w,i)=>{
-    const label=i?(data.seed===42 && !data.model?'Знак по '+(i===1?'X':'Y'):'Шаблон '+i):'Независимые';
-    const tag=cell($('weights'),'span',label+' · '+(100*w).toFixed(1)+'%',w===Math.max(...f.weights)?'lead':'');
-    tag.title=i?data.templates[i-1]:'Объекты не связаны';
-  });
+  put('reason',f.reason || (f.action?'Подготовка к следующему опыту.':'Каждый объект проверен один раз. В каких условиях версии мира дают разные прогнозы?'));
+  put('gains',f.epig==null?'':`По объекту · ${f.local.toFixed(3)} бит   /   По миру · ${f.epig.toFixed(3)} бит`);
+  const versions=$('versions');
+  versions.replaceChildren();
+  const change=f.previous==null ? f.versions : f.previous+' → '+(f.regenerated?0:f.versions);
+  cell(versions,'span','Версии мира · '+change,'lead');
+  if(f.regenerated) cell(versions,'span','Новых версий · '+f.versions);
+  else if(f.versions===0) cell(versions,'span','Проверяем отдельные наблюдения');
+  if(f.transfer?.length) cell(versions,'span','Меньше гипотез для '+f.transfer.join(', '));
   $('programs').hidden=!f.hypotheses.length; put('count',`Гипотезы для ${f.obj} · ${f.hypotheses.length}`);
   $('expressions').replaceChildren(); for(const h of f.hypotheses) cell($('expressions'),'code',h);
 }
@@ -248,10 +249,10 @@ async function load(live=false) {
       selectWorld();
     }
     $('seek').max=data.frames.length; document.querySelector('nav').hidden=false; show(0);
-    const source=custom?`API · ${data.requests}  /  кеш · ${data.cached}`:'ответы LLM из кеша';
+    const source=custom?`API · ${data.requests}  /  кеш · ${data.cached}`:'сохранённые примеры';
     put('mode',live?`Живой расчёт · №${data.seed} · ${source}`:'Запись · №'+data.seed);
     const family={structured:'Общий ключ',exception:'Исключение',independent:'Независимые ключи'};
-    put('info',`Mystery Grid · ${data.strategy.toUpperCase()} · Мир №${data.seed} · ${family[data.family]} · Старт после 29 действий разведки`);
+    put('info',`Mystery Grid · ${data.strategy.toUpperCase()} · Мир №${data.seed} · ${family[data.family]} · Разведка · ${data.frames[0].step} действий`);
   } catch(e) {
     $('mode').classList.add('error');
     put('mode',e.message);

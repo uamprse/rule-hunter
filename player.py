@@ -39,7 +39,7 @@ Each action selects one available object. Repetition is allowed.
 Start: hp={start_hp}, x=False, y=False.
 Available objects: {json.dumps(objects)}
 The manual gives Python expressions for the next (hp, x, y) or terminal 'WIN'/'LOSE'.
-The manual can be imperfect. When there are alternative expressions per object (separated by OR), they are ordered from most to least supported. Aim for a plan that works across plausible combinations. If no plan seems guaranteed, still try your best.
+The manual may be incomplete or wrong. If you are unsure, still propose a plan.
 Manual: {json.dumps(manual)}
 Return only a JSON object with a "plan" field containing an array of 1 to 3 object names."""
     response = ask(prompt, kind="plan")

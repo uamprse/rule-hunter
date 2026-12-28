@@ -83,8 +83,15 @@ class GameTests(unittest.TestCase):
                 self.assertEqual(len(states), 20)
 
                 lab = Game(world)
-                self.assertEqual(scout(lab)["exit_result"], "WIN")
-                self.assertEqual((len(lab.history), lab.remaining, lab.state), (29, 21, State()))
+                data = scout(lab)
+                self.assertEqual((len(lab.history), lab.remaining, lab.state), (18, 32, State()))
+                self.assertEqual(data["start"], State())
+                self.assertEqual(tuple(data["empty"]), lab.objects)
+                for i, obj in enumerate(lab.objects):
+                    result = transition(State(), world[obj])
+                    self.assertEqual(data["empty"][obj], result)
+                    self.assertEqual(lab.history[2 * i], (State(), obj, result))
+                    self.assertEqual(lab.history[2 * i + 1], (result, "RESET", State()))
 
                 # Перебираем планы длиной до трёх действий, не продолжая терминальные.
                 wins = []

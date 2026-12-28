@@ -1,8 +1,10 @@
-"""Генерация локальных гипотез и общих правил по наблюдениям."""
+"""Версия мира задаёт по одной исполняемой программе для каждого объекта."""
 
 import json
+from collections import Counter
+from functools import lru_cache
 
-from hypotheses import check_hypotheses
+from hypotheses import predictions
 
 LANGUAGE = (
     "A deterministic game. Each object maps (hp,x,y) to a new (hp,x,y) or terminal 'WIN' or "
@@ -33,86 +35,50 @@ def observations(history):
     return json.dumps(records, separators=(",", ":"))
 
 
-def local_proposals(history, ask):
-    prompt = (
+def world_prompt(history):
+    return (
         LANGUAGE
-        + (
-            "\n"
-            "Infer plausible programs for EACH object from before/after pairs. Return "
-            '{"objects":{"A":["expr","expr",...],...}} for all objects. Give up to FIVE behaviorally '
-            "distinct explanations per object, in best-first order. First three should be diverse "
-            "plausible simple mechanisms. Include alternatives that account for changes when one "
-            "observable varies but others stay constant. When a behavior reverses, propose different "
-            "explanations for what triggers the reversal. For every object check every observed "
-            "transition. Do not copy expressions that disagree with the observations.\n"
-        )
+        + """
+Infer up to SIX distinct possible worlds from the before/after pairs below.
+Each world must explain EVERY observation. Give exactly one expression per object A to I.
+Consider simple mechanisms that several objects may share, exceptions, and alternative
+conditions for effects that are still ambiguous. Vary predictions on unobserved inputs.
+Return a JSON object {"worlds":[{"A":"expression", ..., "I":"expression"}, ...]}.
+Observations: """
         + observations(history)
     )
-    return ask(prompt)["objects"]
 
 
-def valid(obj, expressions, history):
-    return check_hypotheses(obj, {e: e for e in expressions if isinstance(e, str)}, history)[0]
+@lru_cache(maxsize=1024)
+def table(expr):
+    return predictions(expr)
 
 
-def shared_proposals(history, local, ask):
-    prompt = (
-        LANGUAGE
-        + (
-            "\n"
-            "Find TWO different shared mechanisms that can explain a salient relation across "
-            "objects. Look for an informative pair of objects with multiple observed contexts and "
-            "related but different effects. Pick two source objects with evidence in multiple "
-            "contexts. For each mechanism select one existing program PER SOURCE EXACTLY as given "
-            "(may be different for the two sources). Transfer this relation to other objects by "
-            "analogical changes of parameters, including plausible transfers to objects only seen "
-            "once. Include all compatible transfers. The two mechanisms should disagree on "
-            "unobserved inputs, using different underlying dependencies. Never contradict an "
-            "observation. Your output schema:\n"
-            '{"templates":[{"rule":"one short '
-            'description","sources":["letter","letter"],"objects":{"letter":"expression", ...}}, ...]}\n'
-            "Only include participants in each shared mechanism. Include its two sources plus at "
-            "least one new object. Return concrete executable expressions, no placeholders.\n"
-            "Pairs: "
-        )
-        + observations(history)
-        + "\nCandidates: "
-        + json.dumps(local)
-    )
-    return ask(prompt, kind="templates").get("templates", [])[:2]
+def propose(game, ask):
+    candidates = ask(world_prompt(game.history))["worlds"]
+    worlds = []
+    signatures = set()
+    for world in candidates[:6]:
+        if set(world) != set(game.objects):
+            continue
+        try:
+            tables = {o: table(world[o]) for o in game.objects}
+        except ValueError:
+            continue
+        if any(tables[o][s] != end for s, o, end in game.history if o != "RESET"):
+            continue
+        signature = tuple(tuple(t.values()) for t in tables.values())
+        if signature not in signatures:
+            worlds.append(world)
+            signatures.add(signature)
+    return worlds
 
 
-def prepare(game, ask, shared):
-    """Собирает начальный набор гипотез после разведки."""
-    history = game.history
-    raw = local_proposals(history, ask)
-    local = {o: list(valid(o, raw.get(o, []), history))[:5] for o in game.objects}
-    if not shared:
-        return local, []
-    templates = []
-    for template in shared_proposals(history, local, ask):
-        bindings = {}
-        sources = set(template["sources"])
-        for obj, expr in template["objects"].items():
-            if obj not in local:
-                continue
-            table = valid(obj, [expr], history).get(expr)
-            if table is None:
-                continue
-            if obj in sources and table not in valid(obj, local[obj], history).values():
-                continue
-            bindings[obj] = expr
-        if len(sources) >= 2 and sources < set(bindings):
-            templates.append(
-                {"rule": template["rule"], "sources": sorted(sources), "objects": bindings}
-            )
-    # Общие правила первыми занимают места в списке из пяти гипотез.
-    for obj, expressions in local.items():
-        linked = [t["objects"][obj] for t in templates if obj in t["objects"]]
-        chosen = list(valid(obj, linked + expressions, history).values())[:5]
-        local[obj] = [
-            expr for expr, table in valid(obj, expressions, history).items() if table in chosen
-        ]
-        if not local[obj]:
-            local[obj] = list(valid(obj, linked, history))
-    return local, templates
+def programs(worlds, obj):
+    """Равнозначные выражения голосуют за одно правило."""
+    examples, votes = {}, Counter()
+    for world in worlds:
+        expr = world[obj]
+        behavior = tuple(table(expr).values())
+        votes[examples.setdefault(behavior, expr)] += 1
+    return [expr for expr, _ in votes.most_common()]

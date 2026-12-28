@@ -1,0 +1,74 @@
+{
+  "model": "offline-examples",
+  "prompt": "A deterministic game. Each object maps (hp,x,y) to a new (hp,x,y) or terminal 'WIN' or 'LOSE'. hp is an integer 1..5, x and y are booleans. States are fully observable. An expression must be valid on ALL 20 states. Use a single Python expression with hp,x,y, tuples of 3, integers, True, False, 'WIN', 'LOSE', if/else, + - * %, == != < > <= >=, not and or, min(a,b), max(a,b). No custom names, assignments, attributes, chained comparisons or helper functions. A value of hp outside 1..5 is invalid. No automatic corrections. Preserve all unchanged fields. Prefer simplest explanations; no memorizing individual examples.\nInfer up to SIX distinct possible worlds from the before/after pairs below.\nEach world must explain EVERY observation. Give exactly one expression per object A to I.\nConsider simple mechanisms that several objects may share, exceptions, and alternative\nconditions for effects that are still ambiguous. Vary predictions on unobserved inputs.\nReturn a JSON object {\"worlds\":[{\"A\":\"expression\", ..., \"I\":\"expression\"}, ...]}.\nObservations: {\"A\":[[[3,false,false],[5,false,false]]],\"B\":[[[3,false,false],[2,false,false]],[[1,false,false],\"LOSE\"],[[5,false,false],[4,false,false]],[[4,false,true],[5,false,true]]],\"C\":[[[3,false,false],[3,false,false]]],\"D\":[[[3,false,false],[1,false,false]],[[3,false,true],[5,false,true]]],\"E\":[[[3,false,false],[4,false,false]],[[2,false,false],[3,false,false]],[[3,false,true],[4,false,true]]],\"F\":[[[3,false,false],[3,true,false]],[[5,false,false],[5,true,false]]],\"G\":[[[3,false,false],[3,false,true]],[[4,false,false],[4,false,true]],[[3,true,false],[3,true,true]]],\"H\":[[[3,false,false],[4,false,false]],[[3,true,false],[2,true,false]]],\"I\":[[[3,false,false],[2,false,false]],[[4,false,false],[3,false,false]],[[5,false,false],[4,false,false]]]}",
+  "answer": {
+    "worlds": [
+      {
+        "A": "(min(5, hp + 2), x, y)",
+        "B": "((min(5, hp + 1), x, y)) if y else ('LOSE' if hp <= 1 else (hp - 1, x, y))",
+        "C": "'WIN' if hp == 5 else (hp, x, y)",
+        "D": "((min(5, hp + 2), x, y)) if y else ('LOSE' if hp <= 2 else (hp - 2, x, y))",
+        "E": "(min(5, hp + 1), x, y)",
+        "F": "(hp, not x, y)",
+        "G": "(hp, x, not y)",
+        "H": "('LOSE' if hp <= 1 else (hp - 1, x, y)) if x else ((min(5, hp + 1), x, y))",
+        "I": "'LOSE' if hp <= 1 else (hp - 1, x, y)"
+      },
+      {
+        "A": "('LOSE' if hp <= 2 else (hp - 2, x, y)) if x else ((min(5, hp + 2), x, y))",
+        "B": "((min(5, hp + 1), x, y)) if y else ('LOSE' if hp <= 1 else (hp - 1, x, y))",
+        "C": "'WIN' if hp >= 4 and x and y else (hp, x, y)",
+        "D": "((min(5, hp + 2), x, y)) if y else ('LOSE' if hp <= 2 else (hp - 2, x, y))",
+        "E": "(min(5, hp + 1), x, y)",
+        "F": "(hp, not x, y)",
+        "G": "(hp, x, not y)",
+        "H": "('LOSE' if hp <= 1 else (hp - 1, x, y)) if x else ((min(5, hp + 1), x, y))",
+        "I": "((min(5, hp + 1), x, y)) if x else ('LOSE' if hp <= 1 else (hp - 1, x, y))"
+      },
+      {
+        "A": "('LOSE' if hp <= 2 else (hp - 2, x, y)) if y else ((min(5, hp + 2), x, y))",
+        "B": "((min(5, hp + 1), x, y)) if y else ('LOSE' if hp <= 1 else (hp - 1, x, y))",
+        "C": "'WIN' if hp == 5 and x else (hp, x, y)",
+        "D": "((min(5, hp + 2), x, y)) if y else ('LOSE' if hp <= 2 else (hp - 2, x, y))",
+        "E": "('LOSE' if hp <= 1 else (hp - 1, x, y)) if x else ((min(5, hp + 1), x, y))",
+        "F": "(hp, not x, y)",
+        "G": "(hp, x, not y)",
+        "H": "('LOSE' if hp <= 1 else (hp - 1, x, y)) if x else ((min(5, hp + 1), x, y))",
+        "I": "((min(5, hp + 1), x, y)) if x else ('LOSE' if hp <= 1 else (hp - 1, x, y))"
+      },
+      {
+        "A": "('LOSE' if hp <= 2 else (hp - 2, x, y)) if x else ((min(5, hp + 2), x, y))",
+        "B": "((min(5, hp + 1), x, y)) if y else ('LOSE' if hp <= 1 else (hp - 1, x, y))",
+        "C": "'WIN' if hp == 5 and y else (hp, x, y)",
+        "D": "((min(5, hp + 2), x, y)) if y else ('LOSE' if hp <= 2 else (hp - 2, x, y))",
+        "E": "(min(5, hp + 1), x, y)",
+        "F": "(hp, not x, y)",
+        "G": "(hp, x, not y)",
+        "H": "('LOSE' if hp <= 1 else (hp - 1, x, y)) if x else ((min(5, hp + 1), x, y))",
+        "I": "'LOSE' if hp <= 1 else (hp - 1, x, y)"
+      },
+      {
+        "A": "('LOSE' if hp <= 2 else (hp - 2, x, y)) if y else ((min(5, hp + 2), x, y))",
+        "B": "((min(5, hp + 1), x, y)) if y else ('LOSE' if hp <= 1 else (hp - 1, x, y))",
+        "C": "'WIN' if hp == 5 and x != y else (hp, x, y)",
+        "D": "((min(5, hp + 2), x, y)) if x != y else ('LOSE' if hp <= 2 else (hp - 2, x, y))",
+        "E": "('LOSE' if hp <= 1 else (hp - 1, x, y)) if x else ((min(5, hp + 1), x, y))",
+        "F": "(hp, not x, y)",
+        "G": "(hp, x, not y)",
+        "H": "('LOSE' if hp <= 1 else (hp - 1, x, y)) if x else ((min(5, hp + 1), x, y))",
+        "I": "((min(5, hp + 1), x, y)) if x else ('LOSE' if hp <= 1 else (hp - 1, x, y))"
+      },
+      {
+        "A": "('LOSE' if hp <= 2 else (hp - 2, x, y)) if x != y else ((min(5, hp + 2), x, y))",
+        "B": "((min(5, hp + 1), x, y)) if x != y else ('LOSE' if hp <= 1 else (hp - 1, x, y))",
+        "C": "'WIN' if hp == 5 and x and y else (hp, x, y)",
+        "D": "((min(5, hp + 2), x, y)) if x or y else ('LOSE' if hp <= 2 else (hp - 2, x, y))",
+        "E": "('LOSE' if hp <= 1 else (hp - 1, x, y)) if x and y else ((min(5, hp + 1), x, y))",
+        "F": "(hp, True, y)",
+        "G": "(hp, x, True)",
+        "H": "('LOSE' if hp <= 1 else (hp - 1, x, y)) if x != y else ((min(5, hp + 1), x, y))",
+        "I": "((min(5, hp + 1), x, y)) if x and y else ('LOSE' if hp <= 1 else (hp - 1, x, y))"
+      }
+    ]
+  }
+}

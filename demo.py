@@ -53,10 +53,8 @@ def try_hypotheses(game, data):
     # По журналу выбираем объект, который без предметов отнял 2 HP.
     empty = data["empty"]
     obj = min(empty, key=lambda name: empty[name].hp)
-    print(
-        f"\nОбъект {obj} при HP=3. Без предметов → {empty[obj].hp}, с X и Y → {data['full'][obj].hp}."
-    )
-    print("Когда он лечит на 2, а когда наносит 2 урона?")
+    print(f"\nБез предметов объект {obj} уменьшил здоровье с 3 до {empty[obj].hp}.")
+    print("Проверим три предположения о том, как предметы меняют его действие.")
 
     heal = "(min(5, hp + 2), x, y)"
     damage = "('LOSE' if hp <= 2 else (hp - 2, x, y))"
@@ -112,15 +110,10 @@ def main():
     if args.mode == "hypotheses":
         try_hypotheses(game, data)
         return
-    print("\n1. Каждый объект с пустым инвентарём")
+    print("\nКаждый объект проверен со старта с пустым инвентарём.")
     for obj, state in data["empty"].items():
         print(obj, "→", describe(state))
-    print("\n2. Два самых сильных эффекта с обоими предметами")
-    for obj, state in data["full"].items():
-        print(obj, "→", describe(state))
-    print("\n3. Проверка выхода при полном здоровье")
-    print(game.history[-3][1], "→", game.history[-2][1], "→", data["exit_result"])
-    print(f"После сброса потрачено {len(game.history)} действий, осталось {game.remaining}.")
+    print(f"На разведку потрачено {len(game.history)} действий, осталось {game.remaining}.")
 
 
 if __name__ == "__main__":

@@ -1,101 +1,89 @@
-"""Автономные проверки вывода и воспроизводимости по сохранённым ответам."""
-
 import unittest
+from unittest.mock import Mock, patch
 
-from beliefs import Beliefs
 from benchmark import run, score
 from game import Game, State, generate_world
 from hypotheses import predictions
-from model import Model
-from research import research
+from planner import outcomes
+from player import oracle_rule
+from research import MAX_BATCHES, research
 from scout import scout
+from synthesis import programs, propose
 
 KEEP = "(hp, x, y)"
 FLIP = "(hp, not x, y)"
 
 
-class BeliefTests(unittest.TestCase):
-    def test_posterior_transfer(self):
-        local = {obj: [KEEP, FLIP] for obj in "ABCD"}
-        template = {"sources": ["A", "B"], "objects": dict.fromkeys("ABC", FLIP)}
-        beliefs = Beliefs(local, [template])
-        before, after = State(), State(x=True)
-        # У версии с общим шаблоном вероятность FLIP равна 0.8 + 0.2 * 0.5.
-        self.assertAlmostEqual(beliefs.forecast("C", before)[after], 0.7)
-        beliefs.observe(before, "A", after)
-        # Веса версий пропорциональны 0.5 * 0.5 и 0.5 * 0.9.
-        self.assertAlmostEqual(beliefs.models[0][0], 5 / 14)
-        self.assertAlmostEqual(beliefs.models[1][0], 9 / 14)
-        self.assertEqual(beliefs.programs("A"), [FLIP])
-        self.assertAlmostEqual(beliefs.forecast("C", before)[after], 53 / 70)
-        self.assertAlmostEqual(beliefs.forecast("D", before)[after], 0.5)
-        for obj in local:
-            self.assertAlmostEqual(sum(beliefs.forecast(obj, before).values()), 1)
+class ResearchTests(unittest.TestCase):
+    def setUp(self):
+        self.world = generate_world(42)
+        self.game = Game(self.world)
+        self.rules = {obj: oracle_rule(rule) for obj, rule in self.world.items()}
 
-    def test_refute_and_repair(self):
-        beliefs = Beliefs({"A": [KEEP, FLIP], "B": [FLIP]}, [])
-        before, after = State(), State(y=True)
-        beliefs.observe(before, "A", after)
-        self.assertEqual(beliefs.programs("A"), [])
-        self.assertFalse(beliefs.forecast("A", before))
-        self.assertEqual(beliefs.programs("B"), [FLIP])
-        # Опровергнутую программу повторно предлагать можно, принять нельзя.
-        candidate = "(hp, x, not y)"
-        answer = {"objects": {"A": [KEEP, candidate]}}
-        beliefs.repair([(before, "A", after)], lambda _: answer)
-        self.assertEqual(beliefs.programs("A"), [candidate])
+    def test_only_distinct_compatible_worlds_vote(self):
+        scout(self.game)
+        duplicate = {k: f"({v})" for k, v in self.rules.items()}
+        offers = [
+            self.rules,
+            duplicate,
+            {"A": KEEP},
+            dict(self.rules, A=KEEP),
+            dict(self.rules, B="1/0"),
+        ]
+        self.assertEqual(propose(self.game, Mock(return_value={"worlds": offers})), [self.rules])
 
+    def test_one_experiment_changes_other_predictions(self):
+        worlds = [{"A": KEEP, "B": KEEP}, {"A": FLIP, "B": FLIP}]
+        self.assertEqual(len(set(outcomes(worlds, "B", State()))), 2)
+        survivors = [w for w in worlds if predictions(w["A"])[State()] == State(x=True)]
+        self.assertEqual(programs(survivors, "B"), [FLIP])
 
-class ReplayTests(unittest.TestCase):
-    def test_missing_program_gets_only_distinct_observations(self):
-        world = generate_world(42)
-        game = Game(world)
-        obj = next(o for o, rule in world.items() if rule.kind == "hp" and rule.key)
-        for action in (obj, "RESET", obj):
-            game.step(action)
-        result = score(world, {}, game.history)
-        self.assertEqual(result["core"], 1 / 80)
-        self.assertEqual(result["total"], 1 / 180)
-        self.assertEqual(result["exact"], 0)
+    def test_no_scheduled_updates(self):
+        ask = Mock(return_value={"worlds": [self.rules]})
+        result = research(self.game, "epig", ask, 42)
+        self.assertEqual(result["manual"], self.rules)
+        self.assertEqual(len(self.game.history), 50)
+        ask.assert_called_once()
 
-    def test_equal_initial_scores(self):
-        world = generate_world(42)
-        for left, right in (("random", "local"), ("shared", "epig")):
-            reports = []
-            for strategy in (left, right):
-                game = Game(world)
-                cache = Model(online=False)
+    def test_refutation_triggers_generation(self):
+        wrong = dict(self.rules, A="(1, x, y)")
+        ask = Mock(side_effect=[{"worlds": [wrong]}, {"worlds": [self.rules]}])
+        result = research(self.game, "epig", ask, 42)
+        self.assertEqual(ask.call_count, 2)
+        self.assertEqual(result["manual"], self.rules)
+        self.assertEqual(sum(bool(e.get("regenerated")) for e in result["trace"]), 1)
 
-                # Для сравнения на шаге 29 нужны только записи исходного синтеза.
-                # Последующие ответы для обеих веток оставляем пустыми.
-                def ask(prompt, game=game, cache=cache, **kwargs):
-                    return cache(prompt, **kwargs) if len(game.history) == 29 else {"objects": {}}
+    def test_exhausted_budget_keeps_consistent_rules(self):
+        wrong = dict(self.rules, A="(1, x, y)")
+        with patch("research.MAX_BATCHES", 1):
+            result = research(self.game, "epig", Mock(return_value={"worlds": [wrong]}), 42)
+        self.assertEqual(set(result["manual"]), set(self.rules) - {"A"})
 
-                result = research(game, strategy, ask, seed=42)
-                programs = result["snapshots"][29]
-                reports.append((programs, score(world, programs, game.history[:29])))
-            self.assertEqual(reports[0], reports[1])
+    def test_invalid_worlds_do_not_cause_a_loop(self):
+        ask = Mock(return_value={"worlds": []})
+        result = research(self.game, "epig", ask, 42)
+        self.assertEqual(result["batches"], MAX_BATCHES)
+        self.assertEqual(result["manual"], {})
+        self.assertEqual(self.game.remaining, 0)
 
-    def test_cached_seed_42(self):
-        report = run(42, "structured", "epig", online=False)
+    def test_score_without_a_program_counts_unique_observations(self):
+        self.game.step("A")
+        self.game.step("RESET")
+        self.game.step("A")
+        result = score(self.world, {}, self.game.history)
+        self.assertEqual(result, {"core": 1 / 80, "total": 1 / 180, "exact": 0})
+
+    def test_offline_demo(self):
+        report = run(42, "structured", "epig", show=True)
         self.assertTrue(all(call["cached"] for call in report["calls"]))
-        self.assertEqual(set(report["snapshots"]), {29, 40, 50})
-        self.assertEqual([e["step"] for e in report["trace"]], list(range(30, 51)))
-        # Применяем только записанные действия, метрики пересчитываем по префиксам.
-        world = generate_world(42)
-        game = Game(world)
-        scout(game)
+        self.assertLessEqual(len(report["calls"]), 5)
+        self.assertEqual([frame["step"] for frame in report["frames"]], list(range(18, 51)))
+        scout(self.game)
         for event in report["trace"]:
-            game.step(event["action"])
-        for step, programs in report["snapshots"].items():
-            prefix = game.history[:step]
-            self.assertEqual(report["scores"][step], score(world, programs, prefix))
-            for obj, expr in programs.items():
-                table = predictions(expr)
-                for before, action, after in prefix:
-                    if action == obj:
-                        self.assertEqual(table[before], after)
-        self.assertEqual(report["player"]["result"], "WIN")
+            self.game.step(event["action"])
+        for s, obj, end in self.game.history:
+            if obj in report["manual"]:
+                self.assertEqual(predictions(report["manual"][obj])[s], end)
 
 
 if __name__ == "__main__":

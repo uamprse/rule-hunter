@@ -21,13 +21,6 @@ def calculate(seed=42, family=None, ask=None):
     family = family or CASES.get(seed, "structured")
     result = run(seed, family, "epig", show=True, ask=ask)
     view = {k: result[k] for k in ("seed", "family", "strategy", "frames", "score", "player")}
-    for frame, event in zip(view["frames"][1:], result["trace"]):
-        frame["weights"] = event["weights"]
-        frame["different"] = event["different"]
-        frame["repair"] = event["repair"]
-    view["templates"] = [t["rule"] for t in result["templates"]]
-    n = len(view["templates"])
-    view["frames"][0]["weights"] = [0.5] + [0.5 / n] * n if n else [1]
     if ask is not None:
         view["model"] = ask.api_model
         view["requests"] = sum(not call["cached"] for call in ask.calls)

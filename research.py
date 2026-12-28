@@ -1,17 +1,18 @@
-"""Граф исследования мира и журнал экспериментов."""
+"""Разведка, проверка версий мира и передача инструкции игроку."""
 
-from math import log2
+from collections import Counter
 from random import Random
 from typing import TypedDict
 
 from langgraph.graph import END, START, StateGraph
 
-from beliefs import Beliefs
 from game import State
 from hypotheses import STATES
-from planner import choose
+from planner import choose, entropy, outcomes
 from scout import scout
-from synthesis import prepare
+from synthesis import programs, propose, table
+
+MAX_BATCHES = 4  # Оставляем пятый запрос игроку.
 
 
 def label(s):
@@ -20,34 +21,20 @@ def label(s):
     return f"HP {s.hp} · {('X' if s.x else '') + ('Y' if s.y else '') or '∅'}"
 
 
-def display(game, beliefs, plan=None, forecast=None, action=""):
-    """Кадр интерфейса содержит только то, что известно исследователю."""
+def display(game, worlds, event):
     seen = {(s, o) for s, o, _ in game.history}
 
-    def entropy(s, o):
+    def uncertainty(s, o):
         if (s, o) in seen:
             return 0
-        dist = beliefs.forecast(o, s)
-        if dist:
-            return -sum(p * log2(p) for p in dist.values() if p)
+        if worlds:
+            return entropy(outcomes(worlds, o, s))
 
-    obj = plan["obj"] if plan else ""
-    reason = plan["reason"] if plan else ""
-    if plan and len(plan["path"]) > 1:
-        reason = f"Подготовка к опыту с {obj}. Путь: " + " → ".join(plan["path"])
     return dict(
-        step=len(game.history),
+        **event,
         state=label(game.state),
-        obj=obj,
-        action=action,
-        before=label(game.history[-1][0]) if action else label(game.state),
-        forecast=" / ".join(f"{label(k)} ({p:.0%})" for k, p in (forecast or {}).items()),
-        after=label(game.state),
-        reason=reason,
-        local=plan["local"] if plan else None,
-        **{"global": plan["global"] if plan else None},
-        hypotheses=beliefs.programs(obj) if obj else [],
-        heat=[[entropy(s, o) for o in game.objects] for s in STATES],
+        hypotheses=programs(worlds, event["obj"]) if event.get("obj") else [],
+        heat=[[uncertainty(s, o) for o in game.objects] for s in STATES],
         observed=[[(s, o) in seen for o in game.objects] for s in STATES],
     )
 
@@ -57,102 +44,91 @@ class Progress(TypedDict):
 
 
 def research(game, strategy, ask, seed, show=False):
-    """Возвращает инструкцию игроку и историю исследования."""
     rng = Random(seed)
-    trace, frames, snapshots = [], [], {}
-    beliefs = None
-    templates = []
-    count = 0
-
-    def snapshot():
-        snapshots[len(game.history)] = {
-            obj: programs[0] for obj in game.objects if (programs := beliefs.programs(obj))
-        }
+    trace, frames = [], []
+    worlds = []
+    last_batch = []
+    batches = 0
 
     def start(_):
         scout(game)
         return {"step": len(game.history)}
 
-    def synthesize(_):
-        nonlocal beliefs, templates
-        local, templates = prepare(game, ask, strategy in ("shared", "epig"))
-        beliefs = Beliefs(local, templates)
-        snapshot()
+    def generate(_):
+        nonlocal worlds, batches, last_batch
+        worlds = propose(game, ask)
+        if worlds:
+            last_batch = worlds
+        batches += 1
+        if trace:
+            trace[-1].update(regenerated=True, versions=len(worlds))
         if show:
-            frames.append(display(game, beliefs))
+            if trace:
+                frames[-1] = display(game, worlds, trace[-1])
+            else:
+                frames.append(
+                    display(game, worlds, {"step": len(game.history), "versions": len(worlds)})
+                )
         return {"step": len(game.history)}
 
     def experiment(_):
-        nonlocal count
-        policy = "explore" if strategy != "random" and count % 5 == 4 else strategy
-        args = game.state, game.history, game.remaining, beliefs.models
-        plan = choose(*args, policy, rng)
-        different = False
-        if plan and policy == "epig":
-            other = choose(*args, "shared", rng)
-            different = (plan["obj"], plan["target"]) != (other["obj"], other["target"])
-        # Все переходы до последнего шага уже есть в журнале.
+        nonlocal worlds
+        plan = choose(game, worlds, strategy, rng)
         path = plan["path"] if plan else ["RESET"]
         for i, action in enumerate(path):
             before = game.state
-            forecast = {State(): 1} if action == "RESET" else beliefs.forecast(action, before)
+            predictions = (State(),) if action == "RESET" else outcomes(worlds, action, before)
+            forecast = " / ".join(
+                f"{label(end)} ({n / len(predictions):.0%})"
+                for end, n in Counter(predictions).items()
+            )
             after = game.step(action)
-            probe = plan and i == len(path) - 1
+            probe = action != "RESET" and i == len(path) - 1
+            previous = worlds
             if probe:
-                count += 1
-                beliefs.observe(before, action, after)
-            step = len(game.history)
-            repaired = []
-            if step == 40:
-                snapshot()
-            if step in (40, 50):
-                repaired = beliefs.repair(game.history, ask)
+                worlds = [w for w in worlds if table(w[action])[before] == after]
             event = {
-                "step": step,
-                "before": label(before),
+                "step": len(game.history),
                 "action": action,
+                "before": label(before),
                 "after": label(after),
-                "predictions": {label(k): round(p, 5) for k, p in forecast.items()},
-                "probe": bool(probe),
-                "different": bool(probe and different),
-                "weights": [round(w, 5) for w, _ in beliefs.models],
-                "repair": repaired,
+                "forecast": forecast,
+                "probe": probe,
+                "previous": len(previous),
+                "versions": len(worlds),
             }
             if plan:
-                event.update(
-                    obj=plan["obj"],
-                    target=label(plan["target"]),
-                    local=plan["local"],
-                    epig=plan["global"],
-                    reason=plan["reason"],
-                )
+                reason = plan["reason"] if probe else "Подготовка к опыту. " + " → ".join(path[i:])
+                event.update(obj=plan["obj"], reason=reason, local=plan["local"], epig=plan["epig"])
             trace.append(event)
             if show:
-                current = dict(plan, path=path[i:]) if plan else None
-                frames.append(display(game, beliefs, current, forecast, action))
-            if repaired and step < 50:
-                break
+                frame = display(game, worlds, event)
+                if worlds and len(worlds) < len(previous):
+                    frame["transfer"] = [
+                        o
+                        for o in game.objects
+                        if o != action and len(programs(worlds, o)) < len(programs(previous, o))
+                    ]
+                frames.append(frame)
         return {"step": len(game.history)}
 
-    def freeze(_):
-        snapshot()
-        return {"step": len(game.history)}
+    def after_experiment(state):
+        if not worlds and batches < MAX_BATCHES:
+            return "generate"
+        return "experiment" if state["step"] < 50 else END
 
     graph = StateGraph(Progress)
-    graph.add_sequence([start, synthesize, experiment])
+    graph.add_sequence([start, generate])
+    graph.add_node("experiment", experiment)
+    graph.add_conditional_edges("generate", lambda s: "experiment" if s["step"] < 50 else END)
     graph.add_edge(START, "start")
-    graph.add_node("freeze", freeze)
-    graph.add_conditional_edges(
-        "experiment", lambda s: "experiment" if s["step"] < 50 else "freeze"
-    )
-    graph.add_edge("freeze", END)
+    graph.add_conditional_edges("experiment", after_experiment)
     graph.compile().invoke({"step": 0}, {"recursion_limit": 60})
-    # В оценке участвует лучшая гипотеза, игроку передаём ещё и вторую.
-    manual = {o: " OR ".join(beliefs.programs(o)[:2]) for o in game.objects if beliefs.programs(o)}
-    return {
-        "snapshots": snapshots,
-        "frames": frames,
-        "trace": trace,
-        "templates": templates,
-        "manual": manual,
-    }
+    # Если опровергнуты все версии, у отдельных объектов могут остаться верные правила.
+    manual = {}
+    for obj in game.objects:
+        for expr in programs(worlds or last_batch, obj):
+            if all(table(expr)[s] == end for s, o, end in game.history if o == obj):
+                manual[obj] = expr
+                break
+    return {"trace": trace, "frames": frames, "manual": manual, "batches": batches}

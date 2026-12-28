@@ -1,0 +1,11 @@
+{
+  "model": "offline-examples",
+  "prompt": "Reach WIN in at most three actions. No RESET. You get one attempt.\nEach action selects one available object. Repetition is allowed.\nStart: hp=3, x=False, y=False.\nAvailable objects: [\"A\", \"B\", \"C\", \"H\"]\nThe manual gives Python expressions for the next (hp, x, y) or terminal 'WIN'/'LOSE'.\nThe manual may be incomplete or wrong. If you are unsure, still propose a plan.\nManual: {\"A\": \"'WIN' if hp == 5 else (hp, x, y)\", \"B\": \"(hp, not x, y)\", \"C\": \"(hp, x, not y)\", \"H\": \"((min(5, hp + 1), x, y)) if x else ('LOSE' if hp <= 1 else (hp - 1, x, y))\"}\nReturn only a JSON object with a \"plan\" field containing an array of 1 to 3 object names.",
+  "answer": {
+    "plan": [
+      "B",
+      "H",
+      "A"
+    ]
+  }
+}
